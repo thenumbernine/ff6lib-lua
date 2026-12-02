@@ -100,12 +100,12 @@ out vec4 fragColor;
 void main() {
 	vec2 tc = tcv + uvofs;
 	if (waveInfo.x > 0.) {
-		const float t = waveInfo.x;
-		const float waveAmpl = waveInfo.y;
-		const float waveLen = waveInfo.z;
-		const float waveSpeed = ]]..(2 * math.pi)..[[ / waveLen;
-		const float waveFreq = waveInfo.w;
-		const float waveAngFreq = ]]..(2 * math.pi)..[[ * waveFreq;
+		float t = waveInfo.x;
+		float waveAmpl = waveInfo.y;
+		float waveLen = waveInfo.z;
+		float waveSpeed = ]]..(2 * math.pi)..[[ / waveLen;
+		float waveFreq = waveInfo.w;
+		float waveAngFreq = ]]..(2 * math.pi)..[[ * waveFreq;
 		tc.y += waveAmpl * sin(waveSpeed * tc.y - waveAngFreq * t);
 	}
 	int index = int(texture(tex, tc, 0.).r);
