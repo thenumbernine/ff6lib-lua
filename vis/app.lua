@@ -11,7 +11,6 @@ local vec4x4fcol = require 'vec-ffi.vec4x4fcol'
 local vector = require 'stl.vector-lua'
 local Image = require 'image'
 local sdl = require 'sdl'
-local sdlAssertNonNull = require 'sdl.assert'.nonnull
 local gl = require 'gl'
 local GLTex2D = require 'gl.tex2d'
 local GLPingPong = require 'gl.pingpong'
@@ -19,15 +18,15 @@ local GLSceneObject = require 'gl.sceneobject'
 local ig = require 'imgui'
 local ImGuiAppWithOrbit = require 'imgui.appwithorbit'
 
+local OpenControl = require 'ff6.vis.filectl'.OpenControl
+local SaveControl = require 'ff6.vis.filectl'.SaveControl
+
 local vis_util = require 'ff6.vis.util'
 local zAndLayersWithoutLayer3Priority = vis_util.zAndLayersWithoutLayer3Priority
 local zAndLayersWithLayer3Priority = vis_util.zAndLayersWithLayer3Priority
 local zAndLayersWithLayer3PriorityAndColorMath4 = vis_util.zAndLayersWithLayer3PriorityAndColorMath4
 local numTilePropsBits = vis_util.numTilePropsBits
 local settable = vis_util.settable
-
-
-local intptr_t = ffi.typeof'intptr_t'
 
 
 local startTime = timer.getTime()
@@ -328,158 +327,11 @@ void main() {
 	self.mapSize = vec2d()
 
 
+	self.menuOpenROM = OpenControl(self.window)
+	self.menuSaveROM = SaveControl(self.window)
 
-	local hasLiteThread, LiteThread = pcall(require, 'thread.lite')
-	-- emscripten doesn't even implement SDL_ShowOpenFileDialog, probably because it requires multithreading and all browser multithreading is retarded, because just about all the browser programming platform is retarded.
-	-- so if we can't find thread then don't allow SDL file open/save
-	if hasLiteThread then
-		local Semaphore = require 'thread.semaphore'
-		--[[
-		args:
-			name = menu name
-		returns:
-			function to call for showing the ig button and sdl popup
-			function to call to fwd to callback with open name
-		--]]
-		local function makeControlForOpen()
-			-- how to let the app know when SDL tells the sub-lua-state when it wants to open a file ...
-			-- such a mess just to avoid the lua panic bad callback errors
-			local sem = Semaphore()
-
-			-- I had these as object-scope fields that only were allocated once i needed them
-			-- but i kept getting panic errors upon save
-			-- so here they are at global scope
-
-			local liteThread = LiteThread{
-				init = function(thread)
-					thread.lua[[
--- set required modules as globals
-ffi = require 'ffi'
-Semaphore = require 'thread.semaphore'
-require 'sdl'	-- load SDL_DialogFileCallback
-sdlAssertNonNull = require 'sdl.assert'.nonnull
-]]
-				thread.lua([[
-local semOpenID = ffi.cast('void*', ...)
-sem = Semaphore:wrap(semOpenID)
-]], ffi.cast(intptr_t, sem.id+0))
-				end,
-				threadFuncTypeName = 'SDL_DialogFileCallback',
-				code = [[
-local userdata, filelist, filter = ...
-xpcall(function()
-	sdlAssertNonNull(filelist)	-- error
-	if filelist[0] == nil then return end	-- no file picked
-
-	-- set a global for the app to read
-	_G.callbackFilename  = ffi.string(filelist[0])
-
-	-- tell the app to open the ROM
-	sem:post()
-
-end, function(err)
-	print(err..'\n'..debug.traceback())
-end)
-]],
-			}
-
-			return {
-				-- putting 'name' here instead of upon creation so imgui can keep pretending to be immediate-mode...
-				show = function(control, name)
-					if not ig.igButton(name) then return end
-
-					sdl.SDL_ShowOpenFileDialog(
-						liteThread.funcptr,	-- callback
-						nil,				-- userdata
-						self.window,		-- window
-						nil,				-- filters
-						0,					-- nfilters
-						path:cwd().path,	-- default_location
-						0					-- allow_many
-					)
-				end,
-				check = function(control, callback)
-					if not sem:trywait() then return end
-					local fn = liteThread.lua.global.callbackFilename
-					callback(fn)
-				end,
-
-				-- try to stop __gc's to stop segfaults
-				sem = sem,
-				liteThread = liteThread,
-			}
-		end
-
-		local function makeControlForSave()
-			local sem = Semaphore()
-
-			-- do callbacks in a separate state to stop panic bad callbacks
-			local liteThread = LiteThread{
-				init = function(thread)
-					thread.lua[[
--- set required modules as globals
-ffi = require 'ffi'
-Semaphore = require 'thread.semaphore'
-require 'sdl'	-- load SDL_DialogFileCallback
-sdlAssertNonNull = require 'sdl.assert'.nonnull
-]]
-				thread.lua([[
-local semOpenID = ffi.cast('void*', ...)
-sem = Semaphore:wrap(semOpenID)
-]], ffi.cast(intptr_t, sem.id+0))
-				end,
-				threadFuncTypeName = 'SDL_DialogFileCallback',
-				code = [[
-local userdata, filelist, filter = ...
-xpcall(function()
-	sdlAssertNonNull(filelist)	-- error
-	if filelist[0] == nil then return end	-- no file picked
-	local fn = ffi.string(filelist[0])
-
-	_G.callbackFilename = ffi.string(filelist[0])
-	sem:post()
-
-end, function(err)
-	print(err..'\n'..debug.traceback())
-end)
-]],
-			}
-
-			-- now we can use liteThread.funcptr
-			-- be sure to set liteThread's _G.app
-
-			return {
-				show = function(control, name)
-					if not ig.igButton(name) then return end
-
-					sdl.SDL_ShowSaveFileDialog(
-						--_G.sdlSaveFileDialogClosure,	-- callback
-						liteThread.funcptr,
-						nil,							-- userdata
-						self.window,					-- window
-						nil,							-- filters
-						0,								-- nfilters
-						path:cwd().path					-- default_location
-					)
-				end,
-				check = function(control, callback)
-					if not sem:trywait() then return end
-					local fn = liteThread.lua.global.callbackFilename
-					callback(fn)
-				end,
-
-				-- try to stop __gc's to stop segfaults
-				sem = sem,
-				liteThread = liteThread,
-			}
-		end
-
-		self.menuOpenROM = makeControlForOpen()
-		self.menuSaveROM = makeControlForSave()
-
-		self.menuOpenSRAM = makeControlForOpen()
-		self.menuSaveSRAM = makeControlForSave()
-	end
+	self.menuOpenSRAM = OpenControl(self.window)
+	self.menuSaveSRAM = SaveControl(self.window)
 
 
 	if cmdline[1] then
