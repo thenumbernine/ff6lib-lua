@@ -8,8 +8,6 @@ local path = require 'ext.path'
 local vec2d = require 'vec-ffi.vec2d'
 local vec3d = require 'vec-ffi.vec3d'
 local vec4x4fcol = require 'vec-ffi.vec4x4fcol'
-local LiteThread = require 'thread.lite'
-local Semaphore = require 'thread.semaphore'
 local vector = require 'stl.vector-lua'
 local Image = require 'image'
 local sdl = require 'sdl'
@@ -340,12 +338,14 @@ void main() {
 	local function makeControlForOpen()
 		-- how to let the app know when SDL tells the sub-lua-state when it wants to open a file ...
 		-- such a mess just to avoid the lua panic bad callback errors
+		local Semaphore = require 'thread.semaphore'
 		local sem = Semaphore()
 
 		-- I had these as object-scope fields that only were allocated once i needed them
 		-- but i kept getting panic errors upon save
 		-- so here they are at global scope
 
+		local LiteThread = require 'thread.lite'
 		local liteThread = LiteThread{
 			init = function(thread)
 				thread.lua[[
@@ -407,9 +407,11 @@ end)
 	end
 
 	local function makeControlForSave()
+		local Semaphore = require 'thread.semaphore'
 		local sem = Semaphore()
 
 		-- do callbacks in a separate state to stop panic bad callbacks
+		local LiteThread = require 'thread.lite'
 		local liteThread = LiteThread{
 			init = function(thread)
 				thread.lua[[

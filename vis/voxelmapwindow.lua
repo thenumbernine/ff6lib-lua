@@ -5,8 +5,6 @@ local class = require 'ext.class'
 local path = require 'ext.path'
 local tolua = require 'ext.tolua'
 local fromlua = require 'ext.fromlua'
-local LiteThread = require 'thread.lite'
-local Semaphore = require 'thread.semaphore'
 local vec2i = require 'vec-ffi.vec2i'
 local vec3i = require 'vec-ffi.vec3i'
 local box2i = require 'vec-ffi.box2i'
@@ -199,7 +197,9 @@ function VoxelmapWindow:init(...)
 		end
 	end
 
+	local Semaphore = require 'thread.semaphore'
 	self.semVoxMetaOpen = Semaphore()
+	local LiteThread = require 'thread.lite'
 	self.sdlSaveFileDialog_chooseOutputFilenameThread = LiteThread{
 		init = function(thread)
 			thread.lua[[
