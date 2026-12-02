@@ -11,15 +11,14 @@ local vec4x4fcol = require 'vec-ffi.vec4x4fcol'
 local vector = require 'stl.vector-lua'
 local Image = require 'image'
 local sdl = require 'sdl'
+local OpenControl = require 'sdl.filectl'.Open
+local SaveControl = require 'sdl.filectl'.Save
 local gl = require 'gl'
 local GLTex2D = require 'gl.tex2d'
 local GLPingPong = require 'gl.pingpong'
 local GLSceneObject = require 'gl.sceneobject'
 local ig = require 'imgui'
 local ImGuiAppWithOrbit = require 'imgui.appwithorbit'
-
-local OpenControl = require 'ff6.vis.filectl'.OpenControl
-local SaveControl = require 'ff6.vis.filectl'.SaveControl
 
 local vis_util = require 'ff6.vis.util'
 local zAndLayersWithoutLayer3Priority = vis_util.zAndLayersWithoutLayer3Priority
@@ -761,36 +760,28 @@ end
 
 function App:update()
 	-- open here somehow
-	if self.menuOpenROM then
-		self.menuOpenROM:check(function(fn)
-			self:onLoadROM(fn)
-		end)
-	end
-	if self.menuSaveROM then
-		self.menuSaveROM:check(function(fn)
-			assert(path(fn):write((
-				-- no ROM header for now
-				self.game.romvec:dataToStr()
-			)))
-		end)
-	end
-	if self.menuOpenSRAM then
-		self.menuOpenSRAM:check(function(fn)
-			self:onLoadSRAM(fn)
-		end)
-	end
-	if self.menuSaveSRAM then
-		self.menuSaveSRAM:check(function(fn)
-			for i=0,self.sramWindow:getCount()-1 do
-				if self.sramWindow['calcChecksumOnSave'..i] then
-					self.sramWindow:recalcChecksum(i)
-				end
+	self.menuOpenROM:check(function(fn)
+		self:onLoadROM(fn)
+	end)
+	self.menuSaveROM:check(function(fn)
+		assert(path(fn):write((
+			-- no ROM header for now
+			self.game.romvec:dataToStr()
+		)))
+	end)
+	self.menuOpenSRAM:check(function(fn)
+		self:onLoadSRAM(fn)
+	end)
+	self.menuSaveSRAM:check(function(fn)
+		for i=0,self.sramWindow:getCount()-1 do
+			if self.sramWindow['calcChecksumOnSave'..i] then
+				self.sramWindow:recalcChecksum(i)
 			end
-			assert(path(fn)):write((
-				self.sramvec:dataToStr()
-			))
-		end)
-	end
+		end
+		assert(path(fn)):write((
+			self.sramvec:dataToStr()
+		))
+	end)
 
 	local game = self.game
 
@@ -1198,20 +1189,20 @@ function App:updateGUI()
 	if ig.igBeginMainMenuBar() then
 
 		if ig.igBeginMenu'File' then
-			if self.menuOpenROM then
-				self.menuOpenROM:show'Open...'
+			if ig.igButton'Open...' then
+				self.menuOpenROM:show()
 			end
 
 			if game then
-				if self.menuSaveROM then
-					self.menuSaveROM:show'Save...'
-					ig.igSeparator()
+				if ig.igButton'Save...' then
+					self.menuSaveROM:show()
 				end
-				if self.menuOpenSRAM then
-					self.menuOpenSRAM:show'Open SRAM...'
+				ig.igSeparator()
+				if ig.igButton'Open SRAM...' then
+					self.menuOpenSRAM:show()
 				end
-				if self.menuSaveSRAM then
-					self.menuSaveSRAM:show'Save SRAM...'
+				if ig.igButton'Save SRAM...' then
+					self.menuSaveSRAM:show()
 				end
 			end
 

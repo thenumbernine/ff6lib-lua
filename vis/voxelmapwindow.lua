@@ -9,9 +9,9 @@ local vec2i = require 'vec-ffi.vec2i'
 local vec3i = require 'vec-ffi.vec3i'
 local box2i = require 'vec-ffi.box2i'
 local sdl = require 'sdl'
+local SaveControl = require 'sdl.filectl'.Save
 local ig = require 'imgui'
 local Window = require 'ff6.vis.window'
-local SaveControl = require 'ff6.vis.filectl'.SaveControl
 
 local vis_util = require 'ff6.vis.util'
 local mapTilePropsFlagForName = vis_util.mapTilePropsFlagForName

@@ -42,7 +42,6 @@ files = {
 	"vis/charwindow.lua",
 	"vis/doorwindow.lua",
 	"vis/esperwindow.lua",
-	"vis/filectl.lua",
 	"vis/itemwindow.lua",
 	"vis/mapwindow.lua",
 	"vis/metamorphwindow.lua",
