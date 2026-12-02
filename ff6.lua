@@ -3287,7 +3287,6 @@ Game = struct{
 		{name = 'somethingAtTheEnd', type = arrayType(uint8_t, -(0x2ffef1 - 0x300000))},						-- 0x2ffef1 - 0x300000
 	},
 }
-assert.eq(ffi.sizeof(Game), 0x300000)
 
 local function assertOffset(name, addr)
 	assert.eq(ffi.offsetof(Game, name), addr, name)
@@ -3313,6 +3312,8 @@ assertOffset('instrumentBRRAddrs', 0x053c5f)
 assertOffset('instrumentBRRLoopStartOfs', 0x053d1c)
 assertOffset('instrumentBRRFreqMults', 0x053d9a)
 assertOffset('instrumentBRRADSRs', 0x053e18)
+assertOffset('songAddrs', 0x053e96)
+assertOffset('songInstruments', 0x053f95)
 assertOffset('instrumentBRRData', 0x054a35)
 assertOffset('dialogOffsets', 0x0ce602)
 assertOffset('dialogBase', 0x0d0000)
@@ -3383,6 +3384,8 @@ assertOffset('characters', 0x2d7ca0)
 assertOffset('longEsperBonusDescBase', 0x2dfe00)
 assertOffset('longEsperBonusDescOffsets', 0x2dffd0)
 assertOffset('SerpentTrenchGfxDataCompressed', 0x2fb631)
+
+assert.eq(ffi.sizeof(Game), 0x300000)
 
 gameC = ffi.cast(ptrType(Game), rom)
 
