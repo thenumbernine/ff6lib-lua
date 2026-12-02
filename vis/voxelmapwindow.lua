@@ -197,25 +197,26 @@ function VoxelmapWindow:init(...)
 		end
 	end
 
-	local Semaphore = require 'thread.semaphore'
-	self.semVoxMetaOpen = Semaphore()
-	local LiteThread = require 'thread.lite'
-	self.sdlSaveFileDialog_chooseOutputFilenameThread = LiteThread{
-		init = function(thread)
-			thread.lua[[
+	local hasLiteThread, LiteThread = pcall(require, 'thread.lite')
+	if hasLiteThread then
+		local Semaphore = require 'thread.semaphore'
+		self.semVoxMetaOpen = Semaphore()
+		self.sdlSaveFileDialog_chooseOutputFilenameThread = LiteThread{
+			init = function(thread)
+				thread.lua[[
 -- set required modules as globals
 ffi = require 'ffi'
 Semaphore = require 'thread.semaphore'
 require 'sdl'	-- load SDL_DialogFileCallback
 sdlAssertNonNull = require 'sdl.assert'.nonnull
 ]]
-			thread.lua([[
+				thread.lua([[
 local semOpenID = ffi.cast('void*', ...)
 semVoxMetaOpen = Semaphore:wrap(semOpenID)
 ]], ffi.cast(intptr_t, self.semVoxMetaOpen.id+0))
-		end,
-		threadFuncTypeName = 'SDL_DialogFileCallback',
-		code = [[
+			end,
+			threadFuncTypeName = 'SDL_DialogFileCallback',
+			code = [[
 local userdata, filelist, filter = ...
 xpcall(function()
 	sdlAssertNonNull(filelist)	-- error
@@ -231,7 +232,8 @@ end, function(err)
 	print(err..'\n'..debug.traceback())
 end)
 ]],
-	}
+		}
+	end
 end
 
 function VoxelmapWindow:exit()
@@ -482,26 +484,27 @@ function VoxelmapWindow:updateWindow()
 				end
 
 
-
 				ig.luatableTooltipInputText('output filename', ffInfo, 'destFilename')
-				ig.igSameLine()
-				if ig.igButton'...' then
-					-- TODO do a SDL open file dialog here
-					-- and save the resutl as our output location
-					sdl.SDL_ShowSaveFileDialog(
-						self.sdlSaveFileDialog_chooseOutputFilenameThread.funcptr,	-- callback
-						nil,				-- userdata
-						self.app.window,	-- window
-						nil,				-- filters
-						0,					-- nfilters
-						path(ffInfo.destFilename):getdir():exists()
-							and path(ffInfo.destFilename):getdir().path
-							or path:cwd().path		-- default_location
-					)
-				end
-				-- if we do the save then whatever ffInfo is open gets it, so don't change ffInfo's until you pick your file!
-				if self.semVoxMetaOpen:trywait() then
-					ffInfo.destFilename = self.sdlSaveFileDialog_chooseOutputFilenameThread.lua.global.openfilename
+				if self.semVoxMetaOpen then
+					ig.igSameLine()
+					if ig.igButton'...' then
+						-- TODO do a SDL open file dialog here
+						-- and save the resutl as our output location
+						sdl.SDL_ShowSaveFileDialog(
+							self.sdlSaveFileDialog_chooseOutputFilenameThread.funcptr,	-- callback
+							nil,				-- userdata
+							self.app.window,	-- window
+							nil,				-- filters
+							0,					-- nfilters
+							path(ffInfo.destFilename):getdir():exists()
+								and path(ffInfo.destFilename):getdir().path
+								or path:cwd().path		-- default_location
+						)
+					end
+					-- if we do the save then whatever ffInfo is open gets it, so don't change ffInfo's until you pick your file!
+					if self.semVoxMetaOpen:trywait() then
+						ffInfo.destFilename = self.sdlSaveFileDialog_chooseOutputFilenameThread.lua.global.openfilename
+					end
 				end
 
 				if ig.igButton'export voxelmap' then

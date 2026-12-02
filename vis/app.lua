@@ -328,27 +328,31 @@ void main() {
 	self.mapSize = vec2d()
 
 
-	--[[
-	args:
-		name = menu name
-	returns:
-		function to call for showing the ig button and sdl popup
-		function to call to fwd to callback with open name
-	--]]
-	local function makeControlForOpen()
-		-- how to let the app know when SDL tells the sub-lua-state when it wants to open a file ...
-		-- such a mess just to avoid the lua panic bad callback errors
+
+	local hasLiteThread, LiteThread = pcall(require, 'thread.lite')
+	-- emscripten doesn't even implement SDL_ShowOpenFileDialog, probably because it requires multithreading and all browser multithreading is retarded, because just about all the browser programming platform is retarded.
+	-- so if we can't find thread then don't allow SDL file open/save
+	if hasLiteThread then
 		local Semaphore = require 'thread.semaphore'
-		local sem = Semaphore()
+		--[[
+		args:
+			name = menu name
+		returns:
+			function to call for showing the ig button and sdl popup
+			function to call to fwd to callback with open name
+		--]]
+		local function makeControlForOpen()
+			-- how to let the app know when SDL tells the sub-lua-state when it wants to open a file ...
+			-- such a mess just to avoid the lua panic bad callback errors
+			local sem = Semaphore()
 
-		-- I had these as object-scope fields that only were allocated once i needed them
-		-- but i kept getting panic errors upon save
-		-- so here they are at global scope
+			-- I had these as object-scope fields that only were allocated once i needed them
+			-- but i kept getting panic errors upon save
+			-- so here they are at global scope
 
-		local LiteThread = require 'thread.lite'
-		local liteThread = LiteThread{
-			init = function(thread)
-				thread.lua[[
+			local liteThread = LiteThread{
+				init = function(thread)
+					thread.lua[[
 -- set required modules as globals
 ffi = require 'ffi'
 Semaphore = require 'thread.semaphore'
@@ -359,9 +363,9 @@ sdlAssertNonNull = require 'sdl.assert'.nonnull
 local semOpenID = ffi.cast('void*', ...)
 sem = Semaphore:wrap(semOpenID)
 ]], ffi.cast(intptr_t, sem.id+0))
-			end,
-			threadFuncTypeName = 'SDL_DialogFileCallback',
-			code = [[
+				end,
+				threadFuncTypeName = 'SDL_DialogFileCallback',
+				code = [[
 local userdata, filelist, filter = ...
 xpcall(function()
 	sdlAssertNonNull(filelist)	-- error
@@ -377,44 +381,42 @@ end, function(err)
 	print(err..'\n'..debug.traceback())
 end)
 ]],
-		}
+			}
 
-		return {
-			-- putting 'name' here instead of upon creation so imgui can keep pretending to be immediate-mode...
-			show = function(control, name)
-				if not ig.igButton(name) then return end
+			return {
+				-- putting 'name' here instead of upon creation so imgui can keep pretending to be immediate-mode...
+				show = function(control, name)
+					if not ig.igButton(name) then return end
 
-				sdl.SDL_ShowOpenFileDialog(
-					liteThread.funcptr,	-- callback
-					nil,				-- userdata
-					self.window,		-- window
-					nil,				-- filters
-					0,					-- nfilters
-					path:cwd().path,	-- default_location
-					0					-- allow_many
-				)
-			end,
-			check = function(control, callback)
-				if not sem:trywait() then return end
-				local fn = liteThread.lua.global.callbackFilename
-				callback(fn)
-			end,
+					sdl.SDL_ShowOpenFileDialog(
+						liteThread.funcptr,	-- callback
+						nil,				-- userdata
+						self.window,		-- window
+						nil,				-- filters
+						0,					-- nfilters
+						path:cwd().path,	-- default_location
+						0					-- allow_many
+					)
+				end,
+				check = function(control, callback)
+					if not sem:trywait() then return end
+					local fn = liteThread.lua.global.callbackFilename
+					callback(fn)
+				end,
 
-			-- try to stop __gc's to stop segfaults
-			sem = sem,
-			liteThread = liteThread,
-		}
-	end
+				-- try to stop __gc's to stop segfaults
+				sem = sem,
+				liteThread = liteThread,
+			}
+		end
 
-	local function makeControlForSave()
-		local Semaphore = require 'thread.semaphore'
-		local sem = Semaphore()
+		local function makeControlForSave()
+			local sem = Semaphore()
 
-		-- do callbacks in a separate state to stop panic bad callbacks
-		local LiteThread = require 'thread.lite'
-		local liteThread = LiteThread{
-			init = function(thread)
-				thread.lua[[
+			-- do callbacks in a separate state to stop panic bad callbacks
+			local liteThread = LiteThread{
+				init = function(thread)
+					thread.lua[[
 -- set required modules as globals
 ffi = require 'ffi'
 Semaphore = require 'thread.semaphore'
@@ -425,9 +427,9 @@ sdlAssertNonNull = require 'sdl.assert'.nonnull
 local semOpenID = ffi.cast('void*', ...)
 sem = Semaphore:wrap(semOpenID)
 ]], ffi.cast(intptr_t, sem.id+0))
-			end,
-			threadFuncTypeName = 'SDL_DialogFileCallback',
-			code = [[
+				end,
+				threadFuncTypeName = 'SDL_DialogFileCallback',
+				code = [[
 local userdata, filelist, filter = ...
 xpcall(function()
 	sdlAssertNonNull(filelist)	-- error
@@ -441,42 +443,43 @@ end, function(err)
 	print(err..'\n'..debug.traceback())
 end)
 ]],
-		}
+			}
 
-		-- now we can use liteThread.funcptr
-		-- be sure to set liteThread's _G.app
+			-- now we can use liteThread.funcptr
+			-- be sure to set liteThread's _G.app
 
-		return {
-			show = function(control, name)
-				if not ig.igButton(name) then return end
+			return {
+				show = function(control, name)
+					if not ig.igButton(name) then return end
 
-				sdl.SDL_ShowSaveFileDialog(
-					--_G.sdlSaveFileDialogClosure,	-- callback
-					liteThread.funcptr,
-					nil,							-- userdata
-					self.window,					-- window
-					nil,							-- filters
-					0,								-- nfilters
-					path:cwd().path					-- default_location
-				)
-			end,
-			check = function(control, callback)
-				if not sem:trywait() then return end
-				local fn = liteThread.lua.global.callbackFilename
-				callback(fn)
-			end,
+					sdl.SDL_ShowSaveFileDialog(
+						--_G.sdlSaveFileDialogClosure,	-- callback
+						liteThread.funcptr,
+						nil,							-- userdata
+						self.window,					-- window
+						nil,							-- filters
+						0,								-- nfilters
+						path:cwd().path					-- default_location
+					)
+				end,
+				check = function(control, callback)
+					if not sem:trywait() then return end
+					local fn = liteThread.lua.global.callbackFilename
+					callback(fn)
+				end,
 
-			-- try to stop __gc's to stop segfaults
-			sem = sem,
-			liteThread = liteThread,
-		}
+				-- try to stop __gc's to stop segfaults
+				sem = sem,
+				liteThread = liteThread,
+			}
+		end
+
+		self.menuOpenROM = makeControlForOpen()
+		self.menuSaveROM = makeControlForSave()
+
+		self.menuOpenSRAM = makeControlForOpen()
+		self.menuSaveSRAM = makeControlForSave()
 	end
-
-	self.menuOpenROM = makeControlForOpen()
-	self.menuSaveROM = makeControlForSave()
-
-	self.menuOpenSRAM = makeControlForOpen()
-	self.menuSaveSRAM = makeControlForSave()
 
 
 	if cmdline[1] then
@@ -906,28 +909,36 @@ end
 
 function App:update()
 	-- open here somehow
-	self.menuOpenROM:check(function(fn)
-		self:onLoadROM(fn)
-	end)
-	self.menuSaveROM:check(function(fn)
-		assert(path(fn):write((
-			-- no ROM header for now
-			self.game.romvec:dataToStr()
-		)))
-	end)
-	self.menuOpenSRAM:check(function(fn)
-		self:onLoadSRAM(fn)
-	end)
-	self.menuSaveSRAM:check(function(fn)
-		for i=0,self.sramWindow:getCount()-1 do
-			if self.sramWindow['calcChecksumOnSave'..i] then
-				self.sramWindow:recalcChecksum(i)
+	if self.menuOpenROM then
+		self.menuOpenROM:check(function(fn)
+			self:onLoadROM(fn)
+		end)
+	end
+	if self.menuSaveROM then
+		self.menuSaveROM:check(function(fn)
+			assert(path(fn):write((
+				-- no ROM header for now
+				self.game.romvec:dataToStr()
+			)))
+		end)
+	end
+	if self.menuOpenSRAM then
+		self.menuOpenSRAM:check(function(fn)
+			self:onLoadSRAM(fn)
+		end)
+	end
+	if self.menuSaveSRAM then
+		self.menuSaveSRAM:check(function(fn)
+			for i=0,self.sramWindow:getCount()-1 do
+				if self.sramWindow['calcChecksumOnSave'..i] then
+					self.sramWindow:recalcChecksum(i)
+				end
 			end
-		end
-		assert(path(fn)):write((
-			self.sramvec:dataToStr()
-		))
-	end)
+			assert(path(fn)):write((
+				self.sramvec:dataToStr()
+			))
+		end)
+	end
 
 	local game = self.game
 
@@ -1335,13 +1346,21 @@ function App:updateGUI()
 	if ig.igBeginMainMenuBar() then
 
 		if ig.igBeginMenu'File' then
-			self.menuOpenROM:show'Open...'
+			if self.menuOpenROM then
+				self.menuOpenROM:show'Open...'
+			end
 
 			if game then
-				self.menuSaveROM:show'Save...'
-				ig.igSeparator()
-				self.menuOpenSRAM:show'Open SRAM...'
-				self.menuSaveSRAM:show'Save SRAM...'
+				if self.menuSaveROM then
+					self.menuSaveROM:show'Save...'
+					ig.igSeparator()
+				end
+				if self.menuOpenSRAM then
+					self.menuOpenSRAM:show'Open SRAM...'
+				end
+				if self.menuSaveSRAM then
+					self.menuSaveSRAM:show'Save SRAM...'
+				end
 			end
 
 			ig.igEndMenu()
