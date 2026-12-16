@@ -616,6 +616,9 @@ data = ffi.string(dest, #data)
 			local layerSize = self.layerSizes[layer]
 			local layout = self.layouts[layer]
 			local layoutData = layout and layout.data
+			if not (layout and layoutData) then
+				print('map', self.index, 'layer', layer, 'missing layout', layout, 'layout.data', layoutData)
+			else
 --[[
 if layoutData then
 	print('layer', layer, 'layout size', #layout.data)
@@ -629,39 +632,35 @@ if layoutData then
 	end
 end
 --]]
+				local gfxLayer3BaseData = self.gfxLayer3 and self.gfxLayer3.data
 
-			local gfxLayer3BaseData = self.gfxLayer3 and self.gfxLayer3.data
+				local animLayer3Props
+				local gfxLayer3AnimData
 
-			local animLayer3Props
-			local gfxLayer3AnimData
+				if layer == 3 then
+					if map.animatedLayer3 ~= 0 then
+						local index = map.animatedLayer3-1
+						local offset = game.mapAnimGraphicsLayer3Ofs[index]:value()
+						local nextOffset = game.mapAnimGraphicsLayer3Ofs[index+1]:value()
+						local addr = offset + ffi.offsetof(Game, 'mapAnimGraphicsLayer3')
+						local size = nextOffset - offset
+						gfxLayer3AnimData = game.getMapTileGraphicsLayer3ForAddr(addr, size, index, offset).data
 
-			if layer == 3 then
-				if map.animatedLayer3 ~= 0 then
-					local index = map.animatedLayer3-1
-					local offset = game.mapAnimGraphicsLayer3Ofs[index]:value()
-					local nextOffset = game.mapAnimGraphicsLayer3Ofs[index+1]:value()
-					local addr = offset + ffi.offsetof(Game, 'mapAnimGraphicsLayer3')
-					local size = nextOffset - offset
-					gfxLayer3AnimData = game.getMapTileGraphicsLayer3ForAddr(addr, size, index, offset).data
-
-					-- TODO cache per offset, since some only have 2 unique
-					animLayer3Props = game.mapAnimPropsLayer3 + index
+						-- TODO cache per offset, since some only have 2 unique
+						animLayer3Props = game.mapAnimPropsLayer3 + index
+					end
 				end
-			end
 
-			layerAnimImgs[z] = layerAnimImgs[z] or table()
-			layerAnimImgs[z][layer] = layerAnimImgs[z][layer] or table()
+				layerAnimImgs[z] = layerAnimImgs[z] or table()
+				layerAnimImgs[z][layer] = layerAnimImgs[z][layer] or table()
 
-			local numAnimFrames = 1
-			if layer == 3 and animLayer3Props then numAnimFrames = 8 end
-			if layer == 1 or layer == 2 then numAnimFrames = 4 end
-			if disableAnimationGeneration then numAnimFrames = 1 end
+				local numAnimFrames = 1
+				if layer == 3 and animLayer3Props then numAnimFrames = 8 end
+				if layer == 1 or layer == 2 then numAnimFrames = 4 end
+				if disableAnimationGeneration then numAnimFrames = 1 end
 
-			-- max is 1 (no anim), 4 (layers 1 & 2 anim), or 8 (layer 3 anim)
-			for animFrameIndex=0,numAnimFrames-1 do
-				if not (layout and layoutData) then
-					print("missing layout "..layer, layout, layoutData)
-				else
+				-- max is 1 (no anim), 4 (layers 1 & 2 anim), or 8 (layer 3 anim)
+				for animFrameIndex=0,numAnimFrames-1 do
 					local layerImg = Image(
 						layer1Size.x << 4,
 						layer1Size.y << 4,
